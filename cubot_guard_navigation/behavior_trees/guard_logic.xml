@@ -1,0 +1,158 @@
+<?xml version="1.0"?>
+<!--
+  guard_logic.xml
+  哨兵机器人行为树逻辑
+  
+  三层优先级:
+    1. 生存层 (Survival): 回血 > 一切
+    2. 战斗层 (Combat): 发现敌人 -> 急停交火
+    3. 任务层 (Mission): 占点 > 巡逻
+  
+  Blackboard 输入:
+    - hp: 当前血量百分比 (0-100)
+    - match_remaining_time: 比赛剩余时间 (秒)
+    - enemy_detected: 是否检测到敌人 (bool)
+    - buff_status: 增益点状态 (0=可抢, 1=已占)
+    - spawn_pose: 出生点位姿
+    - buff_pose: 增益点位姿
+    - patrol_poses: 巡逻点列表
+-->
+<root BTCPP_format="4" main_tree_to_execute="GuardMainTree">
+
+  <!-- ======================================================================= -->
+  <!-- 主行为树 -->
+  <!-- ======================================================================= -->
+  <BehaviorTree ID="GuardMainTree">
+    <ReactiveSequence name="main_priority">
+      
+      <!-- ================================================================= -->
+      <!-- 层级 1: 生存层 (最高优先级) -->
+      <!-- ================================================================= -->
+      <ReactiveFallback name="survival_layer">
+        
+        <!-- 如果不需要回血，跳过此层 -->
+        <Inverter>
+          <ConditionDynamicRecover 
+            hp="{hp}"
+            match_remaining_time="{match_remaining_time}"
+            low_threshold="20"
+            default_high_threshold="100"
+            endgame_hp_ratio="1.5"
+            hysteresis="5"/>
+        </Inverter>
+        
+        <!-- 需要回血: 导航到出生点并等待 -->
+        <Sequence name="recover_sequence">
+          <NavigateToPose 
+            goal="{spawn_pose}"
+            behavior_tree=""
+            server_name="navigate_to_pose"
+            server_timeout="10000"/>
+          
+          <!-- 在出生点等待回血 -->
+          <Wait wait_duration="3.0"/>
+        </Sequence>
+        
+      </ReactiveFallback>
+
+      <!-- ================================================================= -->
+      <!-- 层级 2: 战斗层 -->
+      <!-- ================================================================= -->
+      <ReactiveFallback name="combat_layer">
+        
+        <!-- 如果没有检测到敌人，跳过此层 -->
+        <Inverter>
+          <Condition ID="IsBBEqual" key="enemy_detected" value="true"/>
+        </Inverter>
+        
+        <!-- 检测到敌人: 急停，移交控制权给自瞄系统 -->
+        <Sequence name="engage_sequence">
+          <!-- 急停 (发布零速度) -->
+          <Wait wait_duration="0.1"/>
+          
+          <!-- 持续检测敌人状态，敌人消失则恢复 -->
+          <KeepRunningUntilFailure>
+            <Sequence>
+              <Condition ID="IsBBEqual" key="enemy_detected" value="true"/>
+              <Wait wait_duration="0.5"/>
+            </Sequence>
+          </KeepRunningUntilFailure>
+        </Sequence>
+        
+      </ReactiveFallback>
+
+      <!-- ================================================================= -->
+      <!-- 层级 3: 任务层 -->
+      <!-- ================================================================= -->
+      <Fallback name="mission_layer">
+        
+        <!-- 任务 A: 如果增益点可抢，去抢点 -->
+        <Sequence name="capture_buff_sequence">
+          <Condition ID="IsBBEqual" key="buff_status" value="0"/>
+          <NavigateToPose 
+            goal="{buff_pose}"
+            behavior_tree=""
+            server_name="navigate_to_pose"
+            server_timeout="10000"/>
+          <!-- 在增益点停留激活 -->
+          <Wait wait_duration="2.0"/>
+        </Sequence>
+        
+        <!-- 任务 B: 巡逻 (默认行为) -->
+        <SubTree ID="PatrolSubTree"/>
+        
+      </Fallback>
+
+    </ReactiveSequence>
+  </BehaviorTree>
+
+  <!-- ======================================================================= -->
+  <!-- 巡逻子树 -->
+  <!-- ======================================================================= -->
+  <BehaviorTree ID="PatrolSubTree">
+    <RoundRobin name="patrol_round_robin">
+      
+      <!-- 巡逻点 1 -->
+      <Sequence name="patrol_point_1">
+        <NavigateToPose 
+          goal="{patrol_pose_1}"
+          behavior_tree=""
+          server_name="navigate_to_pose"
+          server_timeout="10000"/>
+        <Wait wait_duration="1.0"/>
+      </Sequence>
+      
+      <!-- 巡逻点 2 -->
+      <Sequence name="patrol_point_2">
+        <NavigateToPose 
+          goal="{patrol_pose_2}"
+          behavior_tree=""
+          server_name="navigate_to_pose"
+          server_timeout="10000"/>
+        <Wait wait_duration="1.0"/>
+      </Sequence>
+      
+      <!-- 巡逻点 3 -->
+      <Sequence name="patrol_point_3">
+        <NavigateToPose 
+          goal="{patrol_pose_3}"
+          behavior_tree=""
+          server_name="navigate_to_pose"
+          server_timeout="10000"/>
+        <Wait wait_duration="1.0"/>
+      </Sequence>
+      
+      <!-- 巡逻点 4 -->
+      <Sequence name="patrol_point_4">
+        <NavigateToPose 
+          goal="{patrol_pose_4}"
+          behavior_tree=""
+          server_name="navigate_to_pose"
+          server_timeout="10000"/>
+        <Wait wait_duration="1.0"/>
+      </Sequence>
+      
+    </RoundRobin>
+  </BehaviorTree>
+
+</root>
